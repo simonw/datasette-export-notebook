@@ -1,4 +1,6 @@
 from datasette.app import Datasette
+import csv
+import io
 import pytest
 import sqlite_utils
 import sqlite3
@@ -11,7 +13,15 @@ def db_path(tmpdir):
     db_path = str(tmpdir / "db.db")
     db = sqlite_utils.Database(db_path)
     db["blah"].insert_all({"id": i} for i in range(80))
-    db["big"].insert_all({"id": i} for i in range(800))
+    db["big"].insert_all(
+        {
+            "id": i,
+            "nullable_int": i if i % 2 == 0 else None,
+            "score": i + 0.5,
+            "label": "sample",
+        }
+        for i in range(800)
+    )
     return db_path
 
 
@@ -69,12 +79,20 @@ rows = d3.json(
 @pytest.mark.asyncio
 async def test_export_notebook_pandas_stream_with_types(db_path):
     datasette = Datasette([db_path], cors=True)
+    csv_response = await datasette.client.get("/db/big.csv?_stream=on")
+    assert csv_response.status_code == 200
+    rows = csv.DictReader(io.StringIO(csv_response.text))
+    assert [next(rows)["nullable_int"], next(rows)["nullable_int"]] == ["0", ""]
+
     response = await datasette.client.get("/db/big.Notebook")
+    assert response.status_code == 200
     expected = (
         '<pre class="copyable">df = pandas.read_csv(\n'
         "    &#34;http://localhost/db/big.csv?_stream=on&#34;, dtype={\n"
-        "    &#34;rowid&#34;: int,\n"
-        "    &#34;id&#34;: int,\n"
+        "    &#34;rowid&#34;: &#34;Int64&#34;,\n"
+        "    &#34;id&#34;: &#34;Int64&#34;,\n"
+        "    &#34;nullable_int&#34;: &#34;Int64&#34;,\n"
+        "    &#34;score&#34;: float,\n"
         "})</pre>"
     )
     assert expected in response.text

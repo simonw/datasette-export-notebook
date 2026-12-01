@@ -60,7 +60,8 @@ def pandas_stream_code(csv_stream_url, column_types):
     if non_string_types:
         lines = [", dtype={"]
         for column, type in non_string_types.items():
-            lines.append("    {}: {},".format(json.dumps(column), type))
+            dtype_expression = '"Int64"' if type == "int" else type
+            lines.append("    {}: {},".format(json.dumps(column), dtype_expression))
         lines.append("}")
         dtype = "\n".join(lines)
     return "df = pandas.read_csv(\n    {}{})".format(json.dumps(csv_stream_url), dtype)
